@@ -1,0 +1,77 @@
+name: Deploy to production
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to deploy
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Deploy release archive
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_ROOT: ${{ secrets.DEPLOY_ROOT }}
+          PM2_APP: ${{ secrets.DEPLOY_PM2_APP }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${SSH_HOST:?}" "${SSH_USER:?}" "${SSH_KEY:?}" "${KNOWN_HOSTS:?}" "${DEPLOY_ROOT:?}" "${PM2_APP:?}"
+          [[ $TAG == v* ]]
+          git check-ref-format "refs/tags/$TAG"
+          revision=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            [[ $revision == "$(git rev-parse HEAD)" ]]
+          fi
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf -- "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          # Only shell-safe encoded arguments cross the remote login shell.
+          script=$(base64 -w0 .github/scripts/deploy.sh)
+          root=$(printf %s "$DEPLOY_ROOT" | base64 -w0)
+          app=$(printf %s "$PM2_APP" | base64 -w0)
+          if ! git archive "$revision" | ssh -T -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
+            -i "$dir/key" -l "$SSH_USER" -- "$SSH_HOST" \
+            "bash -c \"\$(printf %s '$script' | base64 -d)\" deploy '$root' '$revision' '$app'" >/dev/null 2>&1; then
+            echo '::error::Release upload or activation failed. Inspect the deployment on the server.'
+            exit 1
+          fi
+
+      - name: Notify Discord
+        if: ${{ !cancelled() }}
+        env:
+          WEBHOOK: ${{ secrets.DEPLOY_DISCORD_WEBHOOK }}
+          RESULT: ${{ job.status }}
+        run: |
+          if [ -n "$WEBHOOK" ]; then
+            jq -n --arg content "$GITHUB_REPOSITORY deployment: $RESULT — $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" '{content:$content}' |
+              curl -fsS -o /dev/null --max-time 15 -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK" 2>/dev/null
+          fi
+        continue-on-error: true
