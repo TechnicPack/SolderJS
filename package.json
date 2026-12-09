@@ -16,17 +16,17 @@
   },
   "dependencies": {
     "express": "^5.3.0",
-    "express-rate-limit": "^8.7.1",
+    "express-rate-limit": "^8.7.5",
     "pg": "^8.23.1",
-    "redis": "^6.3.0",
+    "redis": "^6.4.0",
     "winston": "^3.19.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.3",
-    "supertest": "7.3.1"
+    "@biomejs/biome": "2.6.10",
+    "supertest": "7.3.2"
   },
   "engines": {
     "node": ">=26",
-    "pnpm": "12.15.0"
+    "pnpm": "12.28.0"
   }
 }

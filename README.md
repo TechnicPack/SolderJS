@@ -7,7 +7,7 @@ SolderJS is an alternative read-only API for [TechnicSolder](https://github.com/
 ## Requirements
 
 - Node.js 26 or newer (latest LTS recommended)
-- pnpm 12.15.0
+- pnpm 12.28.0
 - An existing TechnicSolder database on PostgreSQL
 - Redis 7 or newer
 
@@ -55,12 +55,14 @@ The default limits match TechnicSolder's 60 API requests and 10 key-verification
 ## Authentication
 
 Authentication matches TechnicSolder's read API:
+
 - `?k=<API key>`
 - `?cid=<client UUID>`
 
 SolderJS intentionally does not define header-based authentication so clients remain interchangeable with TechnicSolder. Always use TLS and configure proxies to redact these query parameters from access logs.
 
 Visibility follows TechnicSolder's read API behavior:
+
 - Public modpacks and published public builds are available anonymously.
 - Hidden modpacks are omitted from listings without access, but a non-private hidden modpack remains directly addressable.
 - Private modpacks and private builds require an API key or a client assignment for that modpack.
